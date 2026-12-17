@@ -5,6 +5,9 @@
     极简轻量的 <strong>Windows + Android</strong> 局域网 / 手机热点双向离线文件与文字传输助手<br/>
     <sub>“Mini” 取名自 Gemini —— 零云端中转、零后台保活、即连即同步</sub>
   </p>
+  <p>
+    <a href="https://github.com/bmdoctor7/MiniDrop/releases"><strong>下载最新安装包 (Releases)</strong></a>
+  </p>
 </div>
 
 ---
@@ -90,12 +93,16 @@ gradle assembleDebug
   <tr>
     <td align="center">
       <a href="https://github.com/bmdoctor7">
+        <img src="https://avatars.githubusercontent.com/u/125173788?v=4&s=96" width="64" alt="bmdoctor7" /><br/>
         <strong>Viper7 (@bmdoctor7)</strong>
       </a><br/>
       <sub>Author · Product Design &amp; Engineering</sub>
     </td>
     <td align="center">
-      <strong>Gemini (Antigravity)</strong><br/>
+      <a href="https://github.com/gemini-code-assist">
+        <img src="https://avatars.githubusercontent.com/u/200291788?v=4&s=96" width="64" alt="Gemini" /><br/>
+        <strong>Gemini (@gemini-code-assist)</strong>
+      </a><br/>
       <sub>Co-Author · Architecture, Rust / WinUI 3 / Android Implementation</sub>
     </td>
   </tr>

@@ -1,0 +1,102 @@
+name: Build & Release MiniDrop
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows (Rust + WinUI 3)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Test & Build Rust Daemon
+        shell: pwsh
+        run: |
+          cd pc-rust
+          cargo test
+          cargo build --release
+
+      - name: Build WinUI 3 Desktop Client
+        shell: pwsh
+        run: |
+          cd pc-winui
+          dotnet build -c Release -p:Platform=x64
+
+      - name: Package MiniDrop-win-x64.zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path app-win | Out-Null
+          Copy-Item "pc-winui/bin/x64/Release/net8.0-windows10.0.22621.0/win-x64/*" app-win -Recurse -Force
+          Copy-Item "pc-rust/target/release/minidrop.exe" app-win/minidrop.exe -Force
+          Compress-Archive -Path "app-win/*" -DestinationPath MiniDrop-win-x64.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiniDrop-win-x64
+          path: MiniDrop-win-x64.zip
+
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build Android Debug APK
+        run: |
+          cd android-app
+          gradle assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../MiniDrop-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiniDrop-android-apk
+          path: MiniDrop-debug.apk
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-android]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "MiniDrop ${{ github.ref_name }}"
+          files: release-assets/*
+          body: |
+            ## MiniDrop ${{ github.ref_name }}
+
+            ### 下载与安装
+            - **Windows 桌面版**：下载 `MiniDrop-win-x64.zip`，解压后直接运行 `minidrop.exe`（后台 Rust 托盘守护 + 按需拉起 WinUI 3 客户端）。
+            - **Android 手机端**：下载 `MiniDrop-debug.apk`，在手机上安装后与电脑连入同一局域网或热点，输入桌面端「设置」中的 6 位配对 PIN 即可双向传输。
