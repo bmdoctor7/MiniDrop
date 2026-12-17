@@ -142,6 +142,7 @@ mod imp {
         let tooltip = "MiniDrop";
         let _tray = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
+            .with_menu_on_left_click(false)
             .with_tooltip(tooltip)
             .with_icon(icon)
             .build()
