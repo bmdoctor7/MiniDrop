@@ -1,0 +1,33 @@
+# Rust build artifacts
+pc-rust/target/
+**/*.rs.bk
+
+# WinUI 3 build artifacts
+pc-winui/bin/
+pc-winui/obj/
+pc-winui/*.user
+pc-winui/.vs/
+
+# Android Gradle build artifacts
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/local.properties
+android-app/.idea/
+
+# Packaged binary distributions (kept locally or uploaded via GitHub Releases)
+app-win/
+dist/
+*.apk
+*.zip
+*.exe
+*.msi
+
+# OS / Editor junk
+.vs/
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+Desktop.ini
+.DS_Store
