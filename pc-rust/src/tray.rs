@@ -12,7 +12,7 @@ mod imp {
         SetForegroundWindow, SetTimer, ShowWindow, TranslateMessage, MSG, SW_RESTORE, WM_TIMER,
     };
 
-    pub const WINDOW_TITLE: &str = "MiniDrop 文件传输助手";
+    pub const WINDOW_TITLE: &str = "MiniDrop";
 
     pub fn open_browser(url: &str) {
         let _ = std::process::Command::new("cmd")
@@ -123,11 +123,11 @@ mod imp {
     pub fn run_tray_loop(
         http_port: u16,
         received_dir: Arc<RwLock<PathBuf>>,
-        pin: String,
+        _pin: String,
         auto_open_ui: bool,
     ) {
         let url = format!("http://127.0.0.1:{http_port}");
-        let open_ui_item = MenuItem::new("打开 MiniDrop 客户端", true, None);
+        let open_ui_item = MenuItem::new("打开 MiniDrop", true, None);
         let open_web_item = MenuItem::new("在浏览器打开 (WebUI)", true, None);
         let open_dir_item = MenuItem::new("打开接收文件夹", true, None);
         let quit_item = MenuItem::new("退出 MiniDrop", true, None);
@@ -139,7 +139,7 @@ mod imp {
         let _ = menu.append(&quit_item);
 
         let icon = build_tray_icon().expect("valid tray icon RGBA");
-        let tooltip = format!("MiniDrop 文件传输助手 (端口 {http_port}, PIN {pin})");
+        let tooltip = "MiniDrop";
         let _tray = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_tooltip(tooltip)

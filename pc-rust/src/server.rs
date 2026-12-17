@@ -1,5 +1,5 @@
 use crate::config::AppConfig;
-use crate::discovery::{list_lan_ipv4s, PeerRegistry};
+use crate::discovery::{broadcast_probe_once, list_lan_ipv4s, PeerRegistry};
 use crate::model::{
     AckRequest, AckResponse, DeviceInfoDto, Direction, ItemKind, LocalSendPathsRequest,
     LocalSendTextRequest, LocalSetAutostartRequest, LocalSetReceivedDirRequest, PushFileMeta,
@@ -26,6 +26,7 @@ use std::convert::Infallible;
 use std::io::SeekFrom;
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::fs::{File, OpenOptions};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::broadcast;
@@ -93,13 +94,22 @@ async fn record_remote_activity(
 struct RemoteSseGuard {
     state: Arc<AppState>,
     active: bool,
+    remote_ip: Option<String>,
 }
 
 impl Drop for RemoteSseGuard {
     fn drop(&mut self) {
         if self.active {
             self.state.peers.dec_remote_sse();
-            self.state.store.notify_peer_change();
+            if let Some(ip) = self.remote_ip.take() {
+                let state = Arc::clone(&self.state);
+                tokio::spawn(async move {
+                    state.peers.remove_http_peer(&ip).await;
+                    state.store.notify_peer_change();
+                });
+            } else {
+                self.state.store.notify_peer_change();
+            }
         }
     }
 }
@@ -172,6 +182,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/local/open-folder", post(local_open_folder))
         .route("/api/v1/local/set-received-dir", post(local_set_received_dir))
         .route("/api/v1/local/set-autostart", post(local_set_autostart))
+        .route("/api/v1/local/refresh-connection", post(local_refresh_connection))
         .route("/api/v1/local/open-file/:id", post(local_open_file))
         .route("/api/v1/files/:id", get(download_file))
         .route("/api/v1/sync/pending", get(sync_pending))
@@ -343,6 +354,11 @@ async fn sse_events(
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, StatusCode> {
     authorize_ui_or_token(&state, &headers, query.token.as_deref(), &conn)?;
     let remote = !is_loopback(&conn);
+    let remote_ip = if remote {
+        conn.as_ref().map(|Extension(ConnectInfo(addr))| addr.ip().to_string())
+    } else {
+        None
+    };
     if remote {
         state.peers.inc_remote_sse();
         record_remote_activity(&state, &conn, None).await;
@@ -351,6 +367,7 @@ async fn sse_events(
     let guard = RemoteSseGuard {
         state: Arc::clone(&state),
         active: remote,
+        remote_ip,
     };
     let rx = state.store.subscribe();
 
@@ -368,7 +385,7 @@ async fn sse_events(
         }
     });
 
-    Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+    Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(5))))
 }
 
 async fn local_send_text(
@@ -513,6 +530,37 @@ async fn local_set_autostart(
         "ok": true,
         "auto_start": crate::autostart::is_autostart_enabled()
     })))
+}
+
+async fn local_refresh_connection(
+    State(state): State<Arc<AppState>>,
+    conn: Option<Extension<ConnectInfo<SocketAddr>>>,
+) -> Result<Json<DeviceInfoDto>, StatusCode> {
+    if !is_loopback(&conn) {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    state.peers.clear_http_peers().await;
+    broadcast_probe_once(&state.config).await;
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    state.store.notify_peer_change();
+
+    let lan_ips = list_lan_ipv4s();
+    let peers = state.peers.list_active().await;
+    let phone_connected = state.peers.is_phone_connected().await;
+
+    Ok(Json(DeviceInfoDto {
+        device_id: state.config.device_id.clone(),
+        device_name: state.config.device_name.clone(),
+        platform: std::env::consts::OS.to_string(),
+        http_port: state.config.http_port,
+        discovery_port: state.config.discovery_port,
+        lan_ips,
+        pair_pin: Some(state.config.pair_pin.clone()),
+        received_dir: Some(state.store.received_dir().to_string_lossy().to_string()),
+        peers,
+        phone_connected,
+        auto_start: crate::autostart::is_autostart_enabled(),
+    }))
 }
 
 async fn local_send_path(

@@ -70,6 +70,13 @@ public sealed class DaemonClient : IDisposable
         );
     }
 
+    public async Task<DeviceInfoDto?> RefreshConnectionAsync(CancellationToken ct = default)
+    {
+        using var resp = await _http.PostAsync($"{BaseUrl}/api/v1/local/refresh-connection", null, ct);
+        resp.EnsureSuccessStatusCode();
+        return await resp.Content.ReadFromJsonAsync<DeviceInfoDto>(cancellationToken: ct);
+    }
+
     public async Task<bool> SetReceivedDirAsync(string path, CancellationToken ct = default)
     {
         using var resp = await _http.PostAsJsonAsync(

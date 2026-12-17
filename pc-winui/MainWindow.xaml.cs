@@ -377,6 +377,26 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async void RefreshConnection_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshConnectionButton.IsEnabled = false;
+        PhoneStatusDot.Fill = new SolidColorBrush(Color.FromArgb(255, 245, 158, 11));
+        PhoneStatusText.Text = "正在检测连接...";
+        try
+        {
+            await _client.RefreshConnectionAsync(_cts.Token);
+            await RefreshSnapshotAsync();
+        }
+        catch
+        {
+            OnConnectionChanged(false);
+        }
+        finally
+        {
+            RefreshConnectionButton.IsEnabled = true;
+        }
+    }
+
     private void OpenSettings_Click(object sender, RoutedEventArgs e)
     {
         ChatPageGrid.Visibility = Visibility.Collapsed;

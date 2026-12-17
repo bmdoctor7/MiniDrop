@@ -60,7 +60,7 @@ impl PeerRegistry {
         match guard.get_mut(&key) {
             Some(existing) => {
                 let mut changed = chrono::DateTime::parse_from_rfc3339(&existing.last_seen)
-                    .map(|dt| (Utc::now() - dt.with_timezone(&Utc)).num_seconds() > 30)
+                    .map(|dt| (Utc::now() - dt.with_timezone(&Utc)).num_seconds() > 15)
                     .unwrap_or(true);
                 if let Some(ref n) = clean_name {
                     if &existing.device_name != n {
@@ -97,6 +97,17 @@ impl PeerRegistry {
         guard.insert(peer.device_id.clone(), peer);
     }
 
+    pub async fn clear_http_peers(&self) {
+        let mut guard = self.peers.write().await;
+        guard.retain(|k, _| !k.starts_with("http:"));
+    }
+
+    pub async fn remove_http_peer(&self, ip: &str) {
+        let key = format!("http:{ip}");
+        let mut guard = self.peers.write().await;
+        guard.remove(&key);
+    }
+
     pub async fn list_active(&self) -> Vec<DiscoveredPeer> {
         let guard = self.peers.read().await;
         let now = Utc::now();
@@ -104,7 +115,7 @@ impl PeerRegistry {
             .values()
             .filter(|p| {
                 chrono::DateTime::parse_from_rfc3339(&p.last_seen)
-                    .map(|dt| (now - dt.with_timezone(&Utc)).num_seconds() <= 30)
+                    .map(|dt| (now - dt.with_timezone(&Utc)).num_seconds() <= 15)
                     .unwrap_or(true)
             })
             .cloned()
@@ -150,6 +161,25 @@ pub fn list_lan_ipv4s() -> Vec<String> {
     });
     preferred.extend(fallback);
     preferred
+}
+
+pub async fn broadcast_probe_once(config: &AppConfig) {
+    let bind_addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 0);
+    let Ok(socket) = UdpSocket::bind(bind_addr).await else {
+        return;
+    };
+    let _ = socket.set_broadcast(true);
+    let beacon = DiscoveryBeacon {
+        magic: "MINIDROP_V1".to_string(),
+        device_id: config.device_id.clone(),
+        device_name: config.device_name.clone(),
+        platform: std::env::consts::OS.to_string(),
+        http_port: config.http_port,
+    };
+    if let Ok(bytes) = serde_json::to_vec(&beacon) {
+        let bcast = SocketAddr::new(IpAddr::V4(Ipv4Addr::BROADCAST), config.discovery_port);
+        let _ = socket.send_to(&bytes, bcast).await;
+    }
 }
 
 pub async fn run_discovery_service(config: AppConfig, registry: PeerRegistry) {
